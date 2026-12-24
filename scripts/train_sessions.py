@@ -368,15 +368,11 @@ def verify_committed_checkpoint(
 
     actual_epoch = validate_resume_checkpoint(checkpoint, expected_epoch)
     if actual_epoch != expected_epoch:
-        raise RuntimeError(
-            "Checkpoint ma inną epokę niż zatwierdzona w state.json."
-        )
+        raise RuntimeError("Checkpoint ma inną epokę niż zatwierdzona w state.json.")
 
     sessions = config["training"]["sessions"]
     previous_log = (
-        Path(sessions["runs_dir"])
-        / f"session_{len(completed):02d}"
-        / "session.json"
+        Path(sessions["runs_dir"]) / f"session_{len(completed):02d}" / "session.json"
     )
     if previous_log.is_file():
         journal = load_json(previous_log)
@@ -497,9 +493,7 @@ def format_process_return_code(return_code: int) -> str:
     return str(return_code)
 
 
-def run_training_command(
-    command: list[str], log_path: Path, state_dir: Path
-) -> int:
+def run_training_command(command: list[str], log_path: Path, state_dir: Path) -> int:
     """Uruchom trening, pokazuj wyjście na żywo i zachowaj pełny log."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
     environment = locked_subprocess_environment(state_dir)

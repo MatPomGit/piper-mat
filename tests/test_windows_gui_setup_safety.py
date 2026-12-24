@@ -54,9 +54,9 @@ def test_venv_backup_avoids_existing_backup_name(
 
     assert success
     assert (existing / "previous.txt").read_text(encoding="utf-8") == "keep"
-    assert (
-        tmp_path / f".venv_broken_{stamp}_1" / "marker.txt"
-    ).read_text(encoding="utf-8") == "old"
+    assert (tmp_path / f".venv_broken_{stamp}_1" / "marker.txt").read_text(
+        encoding="utf-8"
+    ) == "old"
 
 
 def test_lfs_initialization_failure_stops_download(
