@@ -137,7 +137,6 @@ def build_payload(
     }
 
 
-
 def write_splits_atomic(output: Path, payload: dict[str, object]) -> None:
     """Zapisz podział atomowo, zachowując poprzedni plik przy błędzie."""
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -150,6 +149,7 @@ def write_splits_atomic(output: Path, payload: dict[str, object]) -> None:
             encoding="utf-8",
         )
         temporary.replace(output)
+
 
 def main() -> int:
     """Utwórz i zapisz deterministyczny podział zbioru danych."""

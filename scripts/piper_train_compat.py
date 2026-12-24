@@ -13,10 +13,7 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from .checkpoint_compat import (
-        checkpoint_path_compatibility,
-        torch_load_checkpoint,
-    )
+    from .checkpoint_compat import checkpoint_path_compatibility, torch_load_checkpoint
     from .session_lock import (
         delegated_lock_directory,
         training_session_lock,

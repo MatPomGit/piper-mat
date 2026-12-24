@@ -194,6 +194,7 @@ def test_validate_project_paths_rejects_overlapping_splits(tmp_path: Path) -> No
 
     assert any("występuje" in error for error in errors)
 
+
 def test_checkpoint_loading_uses_cross_platform_compatibility(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

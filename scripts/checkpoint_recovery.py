@@ -27,46 +27,31 @@ def sha256_file(path: Path) -> str:
 def validate_resume_checkpoint(path: Path, min_epoch: int) -> int:
     """Odczytaj checkpoint i zweryfikuj stan konieczny do wznowienia."""
     try:
-        checkpoint = torch_load_checkpoint(
-            path, map_location="cpu", weights_only=False
-        )
+        checkpoint = torch_load_checkpoint(path, map_location="cpu", weights_only=False)
     except Exception as exc:
         # Uszkodzony plik może zgłosić m.in. UnpicklingError lub BadZipFile.
-        raise RuntimeError(
-            f"Nie można odczytać checkpointu {path}: {exc}"
-        ) from exc
+        raise RuntimeError(f"Nie można odczytać checkpointu {path}: {exc}") from exc
 
     if not isinstance(checkpoint, dict):
         raise RuntimeError(f"Checkpoint musi zawierać słownik: {path}")
 
     epoch = checkpoint.get("epoch")
     step = checkpoint.get("global_step")
-    if (
-        type(epoch) is not int
-        or epoch < min_epoch
-        or type(step) is not int
-        or step < 0
-    ):
-        raise RuntimeError(
-            f"Checkpoint ma niepoprawną epokę lub krok: {path}"
-        )
+    if type(epoch) is not int or epoch < min_epoch or type(step) is not int or step < 0:
+        raise RuntimeError(f"Checkpoint ma niepoprawną epokę lub krok: {path}")
 
-    if not isinstance(checkpoint.get("state_dict"), dict) or not checkpoint[
-        "state_dict"
-    ]:
-        raise RuntimeError(
-            f"Checkpoint nie zawiera parametrów modelu: {path}"
-        )
-    if not isinstance(checkpoint.get("optimizer_states"), list) or not checkpoint[
-        "optimizer_states"
-    ]:
-        raise RuntimeError(
-            f"Checkpoint nie zawiera stanu optymalizatora: {path}"
-        )
+    if (
+        not isinstance(checkpoint.get("state_dict"), dict)
+        or not checkpoint["state_dict"]
+    ):
+        raise RuntimeError(f"Checkpoint nie zawiera parametrów modelu: {path}")
+    if (
+        not isinstance(checkpoint.get("optimizer_states"), list)
+        or not checkpoint["optimizer_states"]
+    ):
+        raise RuntimeError(f"Checkpoint nie zawiera stanu optymalizatora: {path}")
     if not isinstance(checkpoint.get("loops"), dict):
-        raise RuntimeError(
-            f"Checkpoint nie zawiera stanu pętli Lightning: {path}"
-        )
+        raise RuntimeError(f"Checkpoint nie zawiera stanu pętli Lightning: {path}")
     return epoch
 
 
@@ -84,14 +69,10 @@ def recoverable_session_archive(
     try:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(
-            f"Nie można odczytać metadanych sesji: {exc}"
-        ) from exc
+        raise RuntimeError(f"Nie można odczytać metadanych sesji: {exc}") from exc
 
     if not isinstance(metadata, dict):
-        raise RuntimeError(
-            f"Metadane sesji muszą być obiektem JSON: {metadata_path}"
-        )
+        raise RuntimeError(f"Metadane sesji muszą być obiektem JSON: {metadata_path}")
     if (
         metadata.get("session") != session
         or metadata.get("resume_checkpoint") != str(previous_checkpoint)
@@ -105,30 +86,16 @@ def recoverable_session_archive(
     if not isinstance(archives, dict) or not isinstance(expected_hash, str):
         return None
     if archives.get("last") != str(archived_last):
-        raise RuntimeError(
-            "Metadane wskazują inny ostatni checkpoint."
-        )
+        raise RuntimeError("Metadane wskazują inny ostatni checkpoint.")
     if not archived_last.is_file():
-        raise RuntimeError(
-            "Brak zarchiwizowanego punktu wznowienia."
-        )
+        raise RuntimeError("Brak zarchiwizowanego punktu wznowienia.")
 
     actual_hash = sha256_file(archived_last)
     if actual_hash != expected_hash:
-        raise RuntimeError(
-            "Suma SHA-256 archiwalnego checkpointu nie jest zgodna."
-        )
-    epoch = validate_resume_checkpoint(
-        archived_last, target_max_epochs - 1
-    )
+        raise RuntimeError("Suma SHA-256 archiwalnego checkpointu nie jest zgodna.")
+    epoch = validate_resume_checkpoint(archived_last, target_max_epochs - 1)
     if metadata.get("completed_epoch") != epoch:
-        raise RuntimeError(
-            "Metadane epoki nie odpowiadają checkpointowi."
-        )
-    if not isinstance(metadata.get("finished_at"), str) or not metadata[
-        "finished_at"
-    ]:
-        raise RuntimeError(
-            "Metadane nie zawierają czasu zakończenia sesji."
-        )
+        raise RuntimeError("Metadane epoki nie odpowiadają checkpointowi.")
+    if not isinstance(metadata.get("finished_at"), str) or not metadata["finished_at"]:
+        raise RuntimeError("Metadane nie zawierają czasu zakończenia sesji.")
     return epoch, metadata
