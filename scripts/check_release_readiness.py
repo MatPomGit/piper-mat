@@ -4,16 +4,15 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 from pathlib import Path
 from typing import Any
 
 if __package__:
-    from .split_integrity import validate_split_membership
+    from .split_integrity import metadata_hash_matches, validate_split_membership
 else:
-    from split_integrity import validate_split_membership
+    from split_integrity import metadata_hash_matches, validate_split_membership
 
 DEFAULT_MODEL = Path("output/pl_PL-mateusz-medium.onnx")
 DEFAULT_SPLITS = Path("dataset/splits.json")
@@ -28,15 +27,6 @@ POSITIVE_COUNTERS = (
     "reference_characters",
 )
 NONNEGATIVE_COUNTERS = ("word_errors", "character_errors")
-
-
-def sha256_file(path: Path) -> str:
-    """Return the SHA-256 checksum of a file."""
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def load_json(path: Path, errors: list[str], label: str) -> dict[str, Any] | None:
@@ -94,12 +84,12 @@ def check_split_integrity(
         return
 
     try:
-        actual = sha256_file(metadata_path)
+        matches = metadata_hash_matches(metadata_path, expected)
     except OSError as exc:
         errors.append(f"Nie można obliczyć SHA-256 {metadata_path}: {exc}")
         return
 
-    if expected != actual:
+    if not matches:
         errors.append("dataset/splits.json nie odpowiada aktualnemu metadata.csv")
         return
 

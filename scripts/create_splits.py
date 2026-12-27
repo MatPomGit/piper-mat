@@ -5,14 +5,16 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import sys
 import tempfile
 from pathlib import Path
 from random import Random
 
-CHUNK_SIZE = 1024 * 1024
+if __package__:
+    from .split_integrity import metadata_sha256
+else:
+    from split_integrity import metadata_sha256
 
 
 def parse_args() -> argparse.Namespace:
@@ -34,15 +36,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--validation-ratio", type=float, default=0.05)
     parser.add_argument("--test-ratio", type=float, default=0.05)
     return parser.parse_args()
-
-
-def sha256_file(path: Path) -> str:
-    """Oblicz sumę kontrolną SHA-256 pliku."""
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(CHUNK_SIZE), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def load_ids(path: Path) -> list[str]:
@@ -137,7 +130,6 @@ def build_payload(
     }
 
 
-
 def write_splits_atomic(output: Path, payload: dict[str, object]) -> None:
     """Zapisz podział atomowo, zachowując poprzedni plik przy błędzie."""
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -148,8 +140,10 @@ def write_splits_atomic(output: Path, payload: dict[str, object]) -> None:
         temporary.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
+            newline="\n",
         )
         temporary.replace(output)
+
 
 def main() -> int:
     """Utwórz i zapisz deterministyczny podział zbioru danych."""
@@ -163,7 +157,7 @@ def main() -> int:
             seed=args.seed,
             validation_ratio=args.validation_ratio,
             test_ratio=args.test_ratio,
-            metadata_hash=sha256_file(args.metadata),
+            metadata_hash=metadata_sha256(args.metadata),
         )
     except (OSError, csv.Error, ValueError) as exc:
         print(f"BŁĄD: {exc}", file=sys.stderr)

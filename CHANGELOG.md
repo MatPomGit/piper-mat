@@ -1,5 +1,10 @@
 # Historia zmian
 
+## 1.7.2
+
+- Ujednolicono sumy kontrolne metadanych zbioru danych w Windows i Linux przy zachowaniu zamrożonego podziału danych.
+- Kontrola gotowości do trenowania i wydania rozpoznaje równoważne końce linii CRLF i LF bez akceptowania zmian transkrypcji.
+
 ## 1.7.1
 
 - Naprawiono kompilowanie nagłówków zgodności eSpeak NG z MSVC.

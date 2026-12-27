@@ -3,3 +3,5 @@
 *.ckpt filter=lfs diff=lfs merge=lfs -text
 *.mp3 filter=lfs diff=lfs merge=lfs -text
 *.mp4 filter=lfs diff=lfs merge=lfs -text
+dataset/metadata.csv text eol=lf
+dataset/splits.json text eol=lf

@@ -3,10 +3,28 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 from pathlib import Path
 from typing import Any
 
 SPLIT_NAMES = ("train", "validation", "test")
+
+
+def metadata_sha256(path: Path) -> str:
+    """Hash CSV metadata after normalizing CRLF to LF and nothing else."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def metadata_hash_matches(path: Path, expected: str) -> bool:
+    """Match canonical LF or legacy raw LF/CRLF metadata fingerprints."""
+    raw = path.read_bytes()
+    canonical = raw.replace(b"\r\n", b"\n")
+    # Earlier manifests hashed the platform-specific bytes. Accept both
+    # conventional line endings so their frozen partitions remain usable.
+    return any(
+        hashlib.sha256(data).hexdigest() == expected
+        for data in (canonical, raw, canonical.replace(b"\n", b"\r\n"))
+    )
 
 
 def validate_split_membership(
