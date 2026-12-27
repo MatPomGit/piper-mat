@@ -31,6 +31,8 @@ if hasattr(sys.stderr, "reconfigure"):
 CONFIG_DEFAULT = Path("configs/pl_PL-mateusz-medium.json")
 STATE_SCHEMA_VERSION = 1
 SESSION_METADATA_SCHEMA_VERSION = 1
+MAX_NATIVE_RETRIES = 3
+WINDOWS_ACCESS_VIOLATION = 0xC0000005
 
 
 def utc_now() -> str:
@@ -599,15 +601,77 @@ def run_training_command(
         return process.wait()
 
 
-def run_next(config_path: Path, dry_run: bool) -> int:
-    """Uruchom sesję pod blokadą albo wykonaj podgląd bez zapisu."""
+def native_retry_has_progress(config: dict[str, Any]) -> bool:
+    """Pozwól ponowić próbę tylko po zapisaniu nowej pełnej epoki."""
+    state = load_state(config)
+    if state is None:
+        return False
+    completed = len(state["completed_sessions"])
+    increments = get_session_increments(config)
+    if completed >= len(increments):
+        return False
+    number = completed + 1
+    run_dir, _, _ = session_paths(config, number)
+    metadata_path = run_dir / "session.json"
+    if not metadata_path.is_file():
+        return False
+    journal = load_json(metadata_path)
+    attempt_epoch = journal.get("attempt_resume_epoch")
+    if type(attempt_epoch) is not int:
+        return False
+    previous_epoch = (
+        state["completed_sessions"][-1]["completed_epoch"]
+        if completed else state["initial_epoch"]
+    )
+    if attempt_epoch < int(previous_epoch):
+        return False
+    checkpoint = find_partial_session_checkpoint(
+        run_dir,
+        metadata_path,
+        session=number,
+        previous_checkpoint=Path(state["latest_checkpoint"]),
+        previous_epoch=int(previous_epoch),
+        target_max_epochs=int(state["initial_epoch"]) + 1 + sum(increments[:number]),
+    )
+    return checkpoint is not None and checkpoint[1] > attempt_epoch
+
+
+def preserve_previous_training_log(log_path: Path) -> None:
+    """Zachowaj poprzedni log bez nadpisywania wcześniejszych prób."""
+    if not log_path.is_file():
+        return
+    index = 1
+    while True:
+        archive = log_path.with_name(f"training.attempt_{index:03d}.log")
+        if not archive.exists():
+            log_path.rename(archive)
+            return
+        index += 1
+
+
+def run_next(
+    config_path: Path, dry_run: bool, native_retries: int = MAX_NATIVE_RETRIES
+) -> int:
+    """Uruchom sesję pod blokadą z ograniczonym wznowieniem po awarii."""
     config = load_config(config_path)
     if dry_run:
         return _run_next_with_config(config_path, dry_run, config)
+    if not 0 <= native_retries <= MAX_NATIVE_RETRIES:
+        raise ValueError(f"Liczba ponowień musi wynosić 0–{MAX_NATIVE_RETRIES}")
 
     state_dir = Path(config["training"]["sessions"]["state_dir"])
     with training_session_lock(state_dir):
-        return _run_next_with_config(config_path, dry_run, config)
+        for attempt in range(native_retries + 1):
+            code = _run_next_with_config(config_path, dry_run, config)
+            if (code & 0xFFFFFFFF) != WINDOWS_ACCESS_VIOLATION:
+                return code
+            if attempt == native_retries or not native_retry_has_progress(config):
+                return code
+            print(
+                f"Awaria natywna 0xC0000005. Automatyczne wznowienie "
+                f"{attempt + 1}/{native_retries} z nowego checkpointu."
+            )
+    return code
 
 
 def _run_next_with_config(
@@ -690,6 +754,7 @@ def _run_next_with_config(
         target_max_epochs=target_max_epochs,
     )
     attempt_checkpoint = resume_checkpoint
+    metadata["attempt_resume_epoch"] = int(previous_epoch)
     metadata["session_started_at"] = metadata["started_at"]
     if partial is not None:
         attempt_checkpoint, attempt_epoch, session_started_at = partial
@@ -716,6 +781,7 @@ def _run_next_with_config(
 
     run_dir.mkdir(parents=True, exist_ok=True)
     training_log_path = run_dir / "training.log"
+    preserve_previous_training_log(training_log_path)
     metadata["training_log"] = str(training_log_path)
     write_session_metadata(metadata_path, metadata)
 
@@ -806,6 +872,13 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Pokaż następną sesję bez jej uruchamiania",
     )
+    parser.add_argument(
+        "--native-retries",
+        type=int,
+        choices=range(MAX_NATIVE_RETRIES + 1),
+        default=MAX_NATIVE_RETRIES,
+        help="Maksymalna liczba wznowień po awarii natywnej (0 wyłącza)",
+    )
     return parser.parse_args()
 
 
@@ -817,7 +890,7 @@ def main() -> int:
         if args.status:
             print_status(config, load_state(config))
             return 0
-        return run_next(args.config, args.dry_run)
+        return run_next(args.config, args.dry_run, args.native_retries)
     except (KeyError, TypeError, ValueError, RuntimeError, OSError) as exc:
         print(f"BŁĄD: {exc}", file=sys.stderr)
         return 2

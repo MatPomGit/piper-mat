@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 1.7.5
+
+- Dodano maksymalnie trzy automatyczne wznowienia po awarii Windows 0xC0000005, wyłącznie po zapisaniu nowego poprawnego punktu kontrolnego. Zachowano logi wcześniejszych prób.
+
 ## 1.7.4
 
 - Wznowienie przerwanej sesji wybiera ostatni zweryfikowany punkt kontrolny tej sesji, bez ponawiania ukończonych epok.
