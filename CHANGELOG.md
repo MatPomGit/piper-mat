@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 1.7.3
+
+- Zmniejszono rozmiar okna i odstępy kreatora Windows. Opisy kroków i komunikaty dopasowują się do szerokości panelu.
+
 ## 1.7.2
 
 - Ujednolicono sumy kontrolne metadanych zbioru danych w Windows i Linux przy zachowaniu zamrożonego podziału danych.

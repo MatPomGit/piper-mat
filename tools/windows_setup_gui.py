@@ -21,6 +21,7 @@ from tkinter import (
     LEFT,
     RIGHT,
     BooleanVar,
+    Event,
     StringVar,
     Tk,
     X,
@@ -36,6 +37,8 @@ DEFAULT_PARENT = Path.home() / "Documents"
 COMMAND_FAILURE = 999
 COMMAND_RETRY_DELAY_SECONDS = 4
 DOCTOR_TIMEOUT_SECONDS = 3700
+DEFAULT_WINDOW_SIZE = (1040, 680)
+MIN_WINDOW_SIZE = (900, 610)
 
 ActionResult = tuple[bool, str]
 Action = Callable[[], ActionResult]
@@ -162,8 +165,8 @@ class WindowsSetupWizard(Tk):
         """Initialize wizard state and build the user interface."""
         super().__init__()
         self.title("piper-mat - kreator dla Windows 11")
-        self.geometry("1180x800")
-        self.minsize(980, 680)
+        self.geometry(f"{DEFAULT_WINDOW_SIZE[0]}x{DEFAULT_WINDOW_SIZE[1]}")
+        self.minsize(*MIN_WINDOW_SIZE)
 
         self.parent_dir = StringVar(value=str(DEFAULT_PARENT))
         self.repo_dir = StringVar(value=str(DEFAULT_PARENT / REPO_NAME))
@@ -200,24 +203,24 @@ class WindowsSetupWizard(Tk):
         except Exception:  # Tk may reject a theme unavailable on a given system.
             pass
 
-        style.configure("Title.TLabel", font=("Segoe UI", 22, "bold"))
-        style.configure("Step.TLabel", font=("Segoe UI", 17, "bold"))
+        style.configure("Title.TLabel", font=("Segoe UI", 17, "bold"))
+        style.configure("Step.TLabel", font=("Segoe UI", 14, "bold"))
         style.configure(
             "Big.TButton",
             font=("Segoe UI", 11, "bold"),
-            padding=(14, 9),
+            padding=(10, 5),
         )
 
     def _build_ui(self) -> None:
         """Create all visible controls."""
-        outer = ttk.Frame(self, padding=16)
+        outer = ttk.Frame(self, padding=10)
         outer.pack(fill=BOTH, expand=True)
 
         header = ttk.Frame(outer)
         header.pack(fill=X)
         ttk.Label(
             header,
-            text="Kreator przygotowania i trenowania",
+            text="Przygotowanie i trenowanie",
             style="Title.TLabel",
         ).pack(side=LEFT)
 
@@ -246,14 +249,14 @@ class WindowsSetupWizard(Tk):
             maximum=len(STEPS),
             value=1,
         )
-        self.progress.pack(fill=X, pady=(12, 14))
+        self.progress.pack(fill=X, pady=(7, 9))
 
         panes = ttk.Panedwindow(outer, orient="horizontal")
         panes.pack(fill=BOTH, expand=True)
-        left = ttk.Frame(panes, padding=(0, 0, 12, 0))
-        right = ttk.Frame(panes, padding=(12, 0, 0, 0))
-        panes.add(left, weight=1)
-        panes.add(right, weight=3)
+        left = ttk.Frame(panes, padding=(0, 0, 8, 0))
+        right = ttk.Frame(panes, padding=(8, 0, 0, 0))
+        panes.add(left, weight=0)
+        panes.add(right, weight=1)
 
         self._build_step_navigation(left)
         self._build_step_panel(right)
@@ -269,10 +272,10 @@ class WindowsSetupWizard(Tk):
                 text=f"{step.number}. {step.title}",
                 command=lambda selected=index: self._show_step(selected),
             )
-            button.pack(fill=X, pady=2)
+            button.pack(fill=X, pady=1)
             self.step_buttons.append(button)
 
-        ttk.Separator(parent).pack(fill=X, pady=10)
+        ttk.Separator(parent).pack(fill=X, pady=6)
         ttk.Label(
             parent,
             text="Szybka pomoc",
@@ -282,14 +285,14 @@ class WindowsSetupWizard(Tk):
             parent,
             text="Powtórz bieżący krok",
             command=self._run_current_step,
-        ).pack(fill=X, pady=3)
+        ).pack(fill=X, pady=2)
         ttk.Button(
             parent,
             text="Pełna diagnoza",
             command=lambda: self._run_in_background(
                 self._diagnose, advance_on_success=False
             ),
-        ).pack(fill=X, pady=3)
+        ).pack(fill=X, pady=2)
 
     def _build_step_panel(self, parent: ttk.Frame) -> None:
         """Create the main step panel and technical log."""
@@ -297,38 +300,40 @@ class WindowsSetupWizard(Tk):
         self.counter_label.pack(anchor="w")
 
         self.step_title_label = ttk.Label(parent, style="Step.TLabel")
-        self.step_title_label.pack(anchor="w", pady=(3, 8))
+        self.step_title_label.pack(anchor="w", pady=(2, 5))
 
-        self.summary_label = ttk.Label(parent, wraplength=720)
+        self.summary_label = ttk.Label(parent, wraplength=520)
         self.summary_label.pack(anchor="w")
 
         explanation_box = ttk.LabelFrame(
             parent,
             text="Co to znaczy?",
-            padding=12,
+            padding=8,
         )
-        explanation_box.pack(fill=X, pady=10)
+        explanation_box.pack(fill=X, pady=5)
         self.explanation_label = ttk.Label(
             explanation_box,
-            wraplength=700,
+            wraplength=520,
             justify="left",
         )
         self.explanation_label.pack(anchor="w")
 
-        project_box = ttk.LabelFrame(parent, text="Folder projektu", padding=8)
+        project_box = ttk.LabelFrame(parent, text="Folder projektu", padding=5)
         project_box.pack(fill=X)
-        ttk.Label(
+        self.project_path_label = ttk.Label(
             project_box,
             textvariable=self.repo_dir,
-            wraplength=700,
-        ).pack(anchor="w")
+            wraplength=520,
+        )
+        self.project_path_label.pack(anchor="w")
 
         self.status_label = ttk.Label(
             parent,
             text="Gotowe.",
             font=("Segoe UI", 11, "bold"),
+            wraplength=520,
         )
-        self.status_label.pack(anchor="w", pady=10)
+        self.status_label.pack(anchor="w", pady=5)
 
         controls = ttk.Frame(parent)
         controls.pack(fill=X)
@@ -342,10 +347,10 @@ class WindowsSetupWizard(Tk):
             controls,
             text="Po sukcesie przejdź dalej",
             variable=self.auto_continue,
-        ).pack(side=LEFT, padx=12)
+        ).pack(side=LEFT, padx=8)
 
         navigation = ttk.Frame(parent)
-        navigation.pack(fill=X, pady=8)
+        navigation.pack(fill=X, pady=5)
         self.previous_button = ttk.Button(
             navigation,
             text="← Poprzedni",
@@ -359,15 +364,31 @@ class WindowsSetupWizard(Tk):
         )
         self.next_button.pack(side=RIGHT)
 
-        log_box = ttk.LabelFrame(parent, text="Szczegóły techniczne", padding=6)
+        log_box = ttk.LabelFrame(parent, text="Szczegóły techniczne", padding=4)
         log_box.pack(fill=BOTH, expand=True)
         self.log = ScrolledText(
             log_box,
-            height=12,
+            height=8,
             font=("Consolas", 9),
             state="disabled",
         )
         self.log.pack(fill=BOTH, expand=True)
+        self._step_wrap_width = 520
+        parent.bind("<Configure>", self._resize_step_text, add="+")
+
+    def _resize_step_text(self, event: Event) -> None:
+        """Fit step descriptions and paths to the available panel width."""
+        width = max(160, event.width - 36)
+        if width == self._step_wrap_width:
+            return
+        self._step_wrap_width = width
+        for label in (
+            self.summary_label,
+            self.explanation_label,
+            self.project_path_label,
+            self.status_label,
+        ):
+            label.config(wraplength=width)
 
     def _show_step(self, index: int) -> None:
         """Display the selected step unless another action is running."""
