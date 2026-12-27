@@ -34,7 +34,7 @@ HTTP_DATA_FILES = [
 
 setup(
     name="piper-tts",
-    version="1.7.2",
+    version="1.7.3",
     description="Fast and local neural text-to-speech engine",
     url="https://github.com/MatPomGit/piper-mat",
     project_urls={

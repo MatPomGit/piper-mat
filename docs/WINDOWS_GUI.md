@@ -4,6 +4,8 @@ Kreator Windows prowadzi przez przygotowanie środowiska i trenowanie `pl_PL-mat
 
 Interfejs upraszcza proces, ale nie zmienia jego podstawowych etapów. Pod spodem nadal istnieją repozytorium Git, środowisko Pythona, zależności, zbiór danych, punkt kontrolny i proces trenowania.
 
+Domyślny rozmiar okna to 1040 × 680. Okno można zmniejszyć do 900 × 610 albo powiększyć; opis kroku, ścieżka i komunikaty dopasowują się do szerokości panelu. Obszar logu zwiększa się wraz z wysokością okna.
+
 ## Najkrótsza ścieżka
 
 1. Otwórz katalog `piper-mat`.
