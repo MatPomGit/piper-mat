@@ -748,10 +748,13 @@ class WindowsSetupWizard(Tk):
                 "START_PIPER_MAT_GUI.bat ponownie.",
             )
 
-        if self._run_command(
-            [git, "lfs", "install", "--local"],
-            cwd=repo,
-        ) != 0:
+        if (
+            self._run_command(
+                [git, "lfs", "install", "--local"],
+                cwd=repo,
+            )
+            != 0
+        ):
             return False, "Nie udało się zainicjalizować Git LFS dla repozytorium."
         return_code = self._run_command(
             [git, "lfs", "pull"],
@@ -857,6 +860,13 @@ class WindowsSetupWizard(Tk):
 
         if not python.is_file():
             return False, "Brak .venv."
+        if (
+            self._run_command(
+                [str(python), "-c", "import skbuild"], cwd=repo, timeout=60
+            )
+            != 0
+        ):
+            return False, "Brak scikit-build. Najpierw wykonaj instalację bibliotek."
         target.mkdir(exist_ok=True)
 
         return_code = self._run_command(
@@ -1018,9 +1028,7 @@ class WindowsSetupWizard(Tk):
         """Start training only after a complete preflight and progress check."""
         ready, message = self._action_check_ready()
         if not ready:
-            return False, (
-                f"{message} Trenowanie nie zostało uruchomione."
-            )
+            return False, (f"{message} Trenowanie nie zostało uruchomione.")
 
         try:
             completed_before, planned = self._training_progress()

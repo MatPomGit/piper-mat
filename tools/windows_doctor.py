@@ -6,9 +6,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +26,7 @@ VENV_PYTHON = VENV / "Scripts" / "python.exe"
 CONFIG = ROOT / "configs" / "pl_PL-mateusz-medium.json"
 MIN_FREE_GIB = 30.0
 COMMAND_FAILURE = 999
+CUDA_INDEX = "https://download.pytorch.org/whl/cu126"
 
 
 @dataclass
@@ -428,8 +431,8 @@ def check_training_dependencies() -> list[Check]:
                         "Wykryto kartę NVIDIA, ale zainstalowany PyTorch nie "
                         "udostępnia CUDA. GPU: "
                         f"{nvidia}. PyTorch: {output.replace(chr(10), '; ')}. "
-                        "Naprawa zachowa bieżącą wersję PyTorch i zainstaluje "
-                        "oficjalny wariant CUDA."
+                        "Naprawa wybierze oficjalny wariant CUDA 12.6, "
+                        "w tej samej lub najnowszej zgodnej starszej wersji."
                     ),
                     True,
                 )
@@ -725,6 +728,13 @@ def _backup_broken_venv(log: list[str]) -> None:
     if not _venv_is_broken():
         return
 
+    if Path(sys.executable).resolve().is_relative_to(VENV.resolve()):
+        log.append(
+            "BŁĄD: nie można przenieść uruchomionego .venv. "
+            "Uruchom narzędzie naprawcze z systemowego Pythona."
+        )
+        return
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup = ROOT / f".venv_broken_{timestamp}"
     suffix = 1
@@ -732,13 +742,17 @@ def _backup_broken_venv(log: list[str]) -> None:
         backup = ROOT / f".venv_broken_{timestamp}_{suffix}"
         suffix += 1
 
-    VENV.rename(backup)
+    try:
+        VENV.rename(backup)
+    except OSError as exc:
+        log.append(f"BŁĄD: nie można zachować uszkodzonego .venv: {exc}")
+        return
     log.append(f"OK: uszkodzone .venv przeniesiono do {backup.name}")
 
 
 def _ensure_venv(log: list[str]) -> None:
     """Create the project virtual environment when it does not exist."""
-    if VENV_PYTHON.is_file():
+    if VENV.exists():
         return
 
     return_code, output = run(
@@ -748,34 +762,78 @@ def _ensure_venv(log: list[str]) -> None:
     _log_result(log, "utworzenie .venv", return_code, output)
 
 
+def _run_pip(args: list[str], log: list[str], timeout: int) -> tuple[int, str]:
+    """Retry a fatal interpreter error once without existing bytecode caches."""
+    command = [str(VENV_PYTHON), "-m", "pip", *args]
+    code, output = run(command, timeout=timeout)
+    if code == 0 or "Fatal Python error:" not in output:
+        return code, output
+
+    _log_result(log, "pip: pierwsza próba", code, output)
+    log.append(
+        "INFO: ponowienie pip bez istniejących plików pamięci podręcznej Python."
+    )
+    try:
+        with tempfile.TemporaryDirectory(prefix="piper-pyc-") as cache:
+            command = [
+                str(VENV_PYTHON),
+                "-B",
+                "-X",
+                f"pycache_prefix={cache}",
+                "-m",
+                "pip",
+                *args,
+            ]
+            return run(command, timeout=timeout)
+    except OSError as exc:
+        return COMMAND_FAILURE, str(exc)
+
+
 def _install_dependencies(log: list[str]) -> bool:
-    """Install training dependencies and return whether installation succeeded."""
+    """Install training dependencies without upgrading a working pip."""
     if not VENV_PYTHON.is_file():
         return False
 
-    commands = (
-        [
-            str(VENV_PYTHON),
-            "-m",
-            "pip",
-            "install",
-            "--upgrade",
-            "pip",
-            "setuptools",
-            "wheel",
-        ],
-        [str(VENV_PYTHON), "-m", "pip", "install", "-e", ".[train]"],
+    bootstrap_code, _ = run(
+        [str(VENV_PYTHON), "-c", "import pip, setuptools, wheel"], timeout=30
     )
-    for command in commands:
-        return_code, output = run(command, timeout=3600)
-        _log_result(log, " ".join(command[2:]), return_code, output)
-        if return_code != 0:
+    if bootstrap_code != 0:
+        args = ["install", "setuptools", "wheel"]
+        code, output = _run_pip(args, log, timeout=3600)
+        _log_result(log, "pip " + " ".join(args), code, output)
+        if code != 0:
             return False
-    return True
+    else:
+        log.append("OK: pip, setuptools i wheel są dostępne; bez aktualizacji.")
+
+    args = ["install", "-e", ".[train]"]
+    code, output = _run_pip(args, log, timeout=3600)
+    _log_result(log, "pip " + " ".join(args), code, output)
+    return code == 0
+
+
+def _select_cuda_version(output: str, installed: str) -> str | None:
+    """Select the newest stable CUDA 12.6 wheel no newer than installed Torch."""
+    current = re.fullmatch(r"(2\.\d+\.\d+)(?:\+.*)?", installed)
+    if current is None:
+        return None
+    limit = tuple(map(int, current.group(1).split(".")))
+    for line in output.splitlines():
+        if line.startswith("Available versions:"):
+            versions = line.partition(":")[2].split(",")
+            candidates = {}
+            for version in versions:
+                match = re.fullmatch(r"(2\.\d+\.\d+)\+cu126", version.strip())
+                if match is not None:
+                    key = tuple(map(int, match.group(1).split(".")))
+                    if key <= limit:
+                        candidates[key] = version.strip()
+            return candidates[max(candidates)] if candidates else None
+    return None
 
 
 def _repair_cuda_pytorch(log: list[str]) -> None:
-    """Install the CUDA build matching the current PyTorch version."""
+    """Install a compatible official CUDA wheel for the current Python."""
     if not VENV_PYTHON.is_file() or nvidia_gpu_details() is None:
         return
 
@@ -785,40 +843,52 @@ def _repair_cuda_pytorch(log: list[str]) -> None:
             "-c",
             (
                 "import torch; print(torch.__version__); "
-                "print(torch.cuda.is_available())"
+                "print(torch.version.cuda); print(torch.cuda.is_available())"
             ),
         ],
         timeout=60,
     )
-    if return_code != 0:
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    if return_code != 0 or len(lines) < 3:
         log.append("BŁĄD: nie można sprawdzić wersji PyTorch przed naprawą CUDA.")
         return
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    if len(lines) >= 2 and lines[-1] == "True":
+    if lines[2] == "True":
         return
-    if not lines:
-        log.append("BŁĄD: nie udało się odczytać wersji PyTorch.")
+    if lines[1] != "None":
+        log.append(
+            "BŁĄD: PyTorch ma już obsługę CUDA, ale GPU jest niedostępne. "
+            "Sprawdź sterownik NVIDIA."
+        )
         return
 
-    torch_version = lines[0].split("+", 1)[0]
-    command = [
-        str(VENV_PYTHON),
-        "-m",
-        "pip",
-        "install",
-        "--upgrade",
-        "--force-reinstall",
-        f"torch=={torch_version}",
-        "--index-url",
-        "https://download.pytorch.org/whl/cu126",
-    ]
-    return_code, install_output = run(command, timeout=3600)
-    _log_result(
+    installed = lines[0]
+    index_code, index_output = _run_pip(
+        ["index", "versions", "torch", "--index-url", CUDA_INDEX],
         log,
-        f"PyTorch {torch_version} z CUDA 12.6",
-        return_code,
-        install_output,
+        timeout=120,
     )
+    if index_code != 0:
+        _log_result(log, "sprawdzenie wersji PyTorch CUDA", index_code, index_output)
+        return
+    torch_version = _select_cuda_version(index_output, installed)
+    if torch_version is None:
+        log.append(
+            f"BŁĄD: brak zgodnego wariantu CUDA 12.6 dla PyTorch {installed}. "
+            "Nie zmieniono zainstalowanego PyTorch."
+        )
+        return
+    if torch_version.split("+")[0] != installed.split("+")[0]:
+        log.append(
+            f"INFO: brak tej samej wersji CUDA; zmiana PyTorch "
+            f"{installed} na {torch_version}."
+        )
+
+    return_code, install_output = _run_pip(
+        ["install", f"torch=={torch_version}", "--index-url", CUDA_INDEX],
+        log,
+        timeout=3600,
+    )
+    _log_result(log, f"PyTorch {torch_version}", return_code, install_output)
     if return_code != 0:
         return
 
@@ -836,7 +906,7 @@ def _repair_cuda_pytorch(log: list[str]) -> None:
         ],
         timeout=60,
     )
-    if verify_code == 0 and "True" in verify_output:
+    if verify_code == 0 and "True" in verify_output.splitlines():
         log.append(f"OK: CUDA PyTorch działa: {verify_output}")
     else:
         log.append(
@@ -871,7 +941,7 @@ def _build_espeakbridge(log: list[str]) -> None:
             (
                 "from piper.phonemize_espeak import EspeakPhonemizer; "
                 "p = EspeakPhonemizer(); "
-                "print(p.phonemize('pl', 'Test.'))"
+                "assert p.phonemize('pl', 'Test.'); print('OK')"
             ),
         ],
         timeout=60,
@@ -925,10 +995,44 @@ def repair() -> list[str]:
     _repair_cpp_build_tools(log)
     _backup_broken_venv(log)
     _ensure_venv(log)
-    if _install_dependencies(log):
-        _repair_cuda_pytorch(log)
+    if not VENV_PYTHON.is_file():
+        return log
+
+    if not _install_dependencies(log):
+        log.append(
+            "INFO: instalacja zależności nie powiodła się. "
+            "Kontynuuję niezależne naprawy i sprawdzę ich wyniki."
+        )
+
+    espeak_code, _ = run(
+        [
+            str(VENV_PYTHON),
+            "-c",
+            (
+                "from piper.phonemize_espeak import EspeakPhonemizer; "
+                "p = EspeakPhonemizer(); assert p.phonemize('pl', 'Test.')"
+            ),
+        ],
+        timeout=60,
+    )
+    if espeak_code == 0:
+        log.append("OK: espeakbridge już działa; bez ponownej kompilacji.")
+    else:
         _build_espeakbridge(log)
+
+    align_code, _ = run(
+        [
+            str(VENV_PYTHON),
+            "-c",
+            "from piper.train.vits.monotonic_align import core",
+        ],
+        timeout=30,
+    )
+    if align_code == 0:
+        log.append("OK: monotonic_align już działa; bez ponownej kompilacji.")
+    else:
         _build_monotonic_align(log)
+    _repair_cuda_pytorch(log)
 
     return log
 
