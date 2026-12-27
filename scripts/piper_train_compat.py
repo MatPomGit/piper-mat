@@ -9,6 +9,7 @@ import logging
 import runpy
 import sys
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -236,22 +237,23 @@ def main() -> int:
         print(f"BŁĄD: {exc}", file=sys.stderr)
         return 2
 
-    try:
-        if delegated_dir is not None:
-            with training_worker_lock(state_dir):
-                return _run_compatible_training()
+    with ExitStack() as locks:
+        try:
+            if delegated_dir is None:
+                locks.enter_context(training_session_lock(state_dir))
+            locks.enter_context(training_worker_lock(state_dir))
+        except RuntimeError as exc:
+            if "Nie można uzyskać blokady treningu" not in str(exc):
+                raise
+            print(f"BŁĄD: {exc}", file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print(f"BŁĄD: nie można uzyskać blokady treningu: {exc}", file=sys.stderr)
+            return 2
 
-        with training_session_lock(state_dir):
-            with training_worker_lock(state_dir):
-                return _run_compatible_training()
-    except RuntimeError as exc:
-        if "Nie można uzyskać blokady treningu" not in str(exc):
-            raise
-        print(f"BŁĄD: {exc}", file=sys.stderr)
-        return 2
-    except OSError as exc:
-        print(f"BŁĄD: nie można uzyskać blokady treningu: {exc}", file=sys.stderr)
-        return 2
+        # Nie klasyfikuj błędów zapisu ani odczytu podczas treningu jako
+        # błędów blokady. Pełny traceback trafi do logu sesji.
+        return _run_compatible_training()
 
 
 if __name__ == "__main__":
