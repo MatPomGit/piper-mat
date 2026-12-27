@@ -1,2 +1,3 @@
 include COPYING
 recursive-include src/piper/espeak-ng-data *
+include cmake/patch_espeak_msvc.cmake

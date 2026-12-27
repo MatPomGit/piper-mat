@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,7 @@ VENV_PYTHON = VENV / "Scripts" / "python.exe"
 CONFIG = ROOT / "configs" / "pl_PL-mateusz-medium.json"
 MIN_FREE_GIB = 30.0
 COMMAND_FAILURE = 999
+CUDA_INDEX = "https://download.pytorch.org/whl/cu126"
 
 
 @dataclass
@@ -428,8 +430,8 @@ def check_training_dependencies() -> list[Check]:
                         "Wykryto kartę NVIDIA, ale zainstalowany PyTorch nie "
                         "udostępnia CUDA. GPU: "
                         f"{nvidia}. PyTorch: {output.replace(chr(10), '; ')}. "
-                        "Naprawa zachowa bieżącą wersję PyTorch i zainstaluje "
-                        "oficjalny wariant CUDA."
+                        "Naprawa wybierze oficjalny wariant CUDA 12.6, "
+                        "w tej samej lub najnowszej zgodnej starszej wersji."
                     ),
                     True,
                 )
@@ -774,8 +776,28 @@ def _install_dependencies(log: list[str]) -> bool:
     return True
 
 
+def _select_cuda_version(output: str, installed: str) -> str | None:
+    """Select the newest stable CUDA 12.6 wheel no newer than installed Torch."""
+    current = re.fullmatch(r"(2\.\d+\.\d+)(?:\+.*)?", installed)
+    if current is None:
+        return None
+    limit = tuple(map(int, current.group(1).split(".")))
+    for line in output.splitlines():
+        if line.startswith("Available versions:"):
+            versions = line.partition(":")[2].split(",")
+            candidates = {}
+            for version in versions:
+                match = re.fullmatch(r"(2\.\d+\.\d+)\+cu126", version.strip())
+                if match is not None:
+                    key = tuple(map(int, match.group(1).split(".")))
+                    if key <= limit:
+                        candidates[key] = version.strip()
+            return candidates[max(candidates)] if candidates else None
+    return None
+
+
 def _repair_cuda_pytorch(log: list[str]) -> None:
-    """Install the CUDA build matching the current PyTorch version."""
+    """Install a compatible official CUDA wheel for the current Python."""
     if not VENV_PYTHON.is_file() or nvidia_gpu_details() is None:
         return
 
@@ -785,40 +807,65 @@ def _repair_cuda_pytorch(log: list[str]) -> None:
             "-c",
             (
                 "import torch; print(torch.__version__); "
-                "print(torch.cuda.is_available())"
+                "print(torch.version.cuda); print(torch.cuda.is_available())"
             ),
         ],
         timeout=60,
     )
-    if return_code != 0:
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    if return_code != 0 or len(lines) < 3:
         log.append("BŁĄD: nie można sprawdzić wersji PyTorch przed naprawą CUDA.")
         return
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    if len(lines) >= 2 and lines[-1] == "True":
+    if lines[2] == "True":
         return
-    if not lines:
-        log.append("BŁĄD: nie udało się odczytać wersji PyTorch.")
+    if lines[1] != "None":
+        log.append(
+            "BŁĄD: PyTorch ma już obsługę CUDA, ale GPU jest niedostępne. "
+            "Sprawdź sterownik NVIDIA."
+        )
         return
 
-    torch_version = lines[0].split("+", 1)[0]
+    installed = lines[0]
+    index_code, index_output = run(
+        [
+            str(VENV_PYTHON),
+            "-m",
+            "pip",
+            "index",
+            "versions",
+            "torch",
+            "--index-url",
+            CUDA_INDEX,
+        ],
+        timeout=120,
+    )
+    if index_code != 0:
+        _log_result(log, "sprawdzenie wersji PyTorch CUDA", index_code, index_output)
+        return
+    torch_version = _select_cuda_version(index_output, installed)
+    if torch_version is None:
+        log.append(
+            f"BŁĄD: brak zgodnego wariantu CUDA 12.6 dla PyTorch {installed}. "
+            "Nie zmieniono zainstalowanego PyTorch."
+        )
+        return
+    if torch_version.split("+")[0] != installed.split("+")[0]:
+        log.append(
+            f"INFO: brak tej samej wersji CUDA; zmiana PyTorch "
+            f"{installed} na {torch_version}."
+        )
+
     command = [
         str(VENV_PYTHON),
         "-m",
         "pip",
         "install",
-        "--upgrade",
-        "--force-reinstall",
         f"torch=={torch_version}",
         "--index-url",
-        "https://download.pytorch.org/whl/cu126",
+        CUDA_INDEX,
     ]
     return_code, install_output = run(command, timeout=3600)
-    _log_result(
-        log,
-        f"PyTorch {torch_version} z CUDA 12.6",
-        return_code,
-        install_output,
-    )
+    _log_result(log, f"PyTorch {torch_version}", return_code, install_output)
     if return_code != 0:
         return
 
@@ -836,7 +883,7 @@ def _repair_cuda_pytorch(log: list[str]) -> None:
         ],
         timeout=60,
     )
-    if verify_code == 0 and "True" in verify_output:
+    if verify_code == 0 and "True" in verify_output.splitlines():
         log.append(f"OK: CUDA PyTorch działa: {verify_output}")
     else:
         log.append(
@@ -871,7 +918,7 @@ def _build_espeakbridge(log: list[str]) -> None:
             (
                 "from piper.phonemize_espeak import EspeakPhonemizer; "
                 "p = EspeakPhonemizer(); "
-                "print(p.phonemize('pl', 'Test.'))"
+                "assert p.phonemize('pl', 'Test.'); print('OK')"
             ),
         ],
         timeout=60,

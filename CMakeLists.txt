@@ -34,10 +34,20 @@ else()
     set(UCD_STATIC_LIB ${UCD_TOOLS_DIR}/${UCD_CONFIG_SUBDIR}libucd.a)
 endif()
 
+# Patch the pinned eSpeak compatibility headers only for MSVC.
+if(MSVC)
+    set(ESPEAK_PATCH_COMMAND
+        PATCH_COMMAND ${CMAKE_COMMAND}
+            "-DESPEAK_SOURCE_DIR=<SOURCE_DIR>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_espeak_msvc.cmake"
+    )
+endif()
+
 ExternalProject_Add(espeak_ng_external
     GIT_REPOSITORY https://github.com/espeak-ng/espeak-ng.git
     GIT_TAG 724808c  # 2026-Apr-06
     PREFIX ${ESPEAKNG_BUILD_DIR}
+    ${ESPEAK_PATCH_COMMAND}
     CMAKE_ARGS
         -DCMAKE_INSTALL_PREFIX=${ESPEAKNG_INSTALL_DIR}
         -DBUILD_SHARED_LIBS:BOOL=OFF

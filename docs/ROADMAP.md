@@ -60,6 +60,8 @@ Celem etapu jest utworzenie jednej jednoznacznie zidentyfikowanej wersji danych 
 
 ## P0. Właściwe trenowanie modelu
 
+- [ ] Potwierdzić na docelowym Windows z Pythonem 3.13 kompilację espeakbridge, działanie CUDA oraz pełną diagnostykę po naprawie środowiska.
+
 Celem jest wykonanie kontrolowanego eksperymentu, którego pochodzenie można później odtworzyć.
 
 - [ ] Zweryfikować bazowy punkt kontrolny przez SHA-256.

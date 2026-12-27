@@ -1,5 +1,11 @@
 # Historia zmian
 
+## 1.7.1
+
+- Naprawiono kompilowanie nagłówków zgodności eSpeak NG z MSVC.
+- Naprawiono dobór dostępnej wersji PyTorch z CUDA 12.6 w Windows.
+- Dodano kontrolę obecności scikit-build przed budowaniem espeakbridge.
+
 ## 1.7.0
 
 - Dodano fonemizator języka japońskiego wykorzystujący OpenJTalk (`pyopenjtalk-plus`) w nowym dodatku `ja`.

@@ -54,9 +54,9 @@ def test_venv_backup_avoids_existing_backup_name(
 
     assert success
     assert (existing / "previous.txt").read_text(encoding="utf-8") == "keep"
-    assert (
-        tmp_path / f".venv_broken_{stamp}_1" / "marker.txt"
-    ).read_text(encoding="utf-8") == "old"
+    assert (tmp_path / f".venv_broken_{stamp}_1" / "marker.txt").read_text(
+        encoding="utf-8"
+    ) == "old"
 
 
 def test_lfs_initialization_failure_stops_download(
@@ -147,3 +147,23 @@ def test_missing_new_extension_is_not_reported_as_success(
     success, message = wizard._action_build_extension()
     assert not success
     assert "Kompilator nie utworzył" in message
+
+
+def test_missing_skbuild_stops_native_build(tmp_path: Path) -> None:
+    """Nie uruchamiaj kompilacji, gdy brakuje scikit-build."""
+    wizard = setup_wizard(tmp_path)
+    python = wizard._venv_python()
+    python.parent.mkdir(parents=True)
+    python.touch()
+    calls = []
+
+    def fake_command(command: list[str], **kwargs: object) -> int:
+        calls.append(command)
+        return 1
+
+    wizard._run_command = fake_command
+    success, message = wizard._action_build_extension()
+
+    assert not success
+    assert "scikit-build" in message
+    assert not any("build_ext" in command for command in calls)

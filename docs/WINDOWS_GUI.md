@@ -110,6 +110,8 @@ Jeżeli istniejące środowisko jest uszkodzone, kreator powinien zachować je j
 
 Instalowane są zależności wymagane przez projekt i proces trenowania.
 
+Przy wykrytej karcie NVIDIA funkcja **Napraw bezpiecznie** sprawdza dostępne wersje PyTorch w oficjalnym indeksie CUDA 12.6. Preferuje tę samą wersję PyTorch, a w razie jej braku najnowszą zgodną starszą wersję. Jeżeli nie znajdzie odpowiedniego pakietu, zachowuje dotychczasową instalację. Zmiana wersji powinna zostać uwzględniona w raporcie eksperymentu.
+
 Wersje zależności mają znaczenie dla powtarzalności. Po przygotowaniu działającego środowiska jego stan powinien być możliwy do zapisania w raporcie eksperymentu.
 
 ### 6. Budowanie modułów natywnych
@@ -119,13 +121,15 @@ Praca bezpośrednio z repozytorium wymaga zbudowania dwóch modułów natywnych:
 - `espeakbridge` — mostu C do eSpeak NG używanego podczas fonemizacji tekstu;
 - `monotonic_align` — rozszerzenia używanego podczas trenowania do wyznaczania monotonicznego dopasowania pomiędzy reprezentacją tekstową i przebiegiem czasowym mowy.
 
-Samo `pip install -e ".[train]"` nie gwarantuje zbudowania `espeakbridge`. Kreator wykonuje dlatego również odpowiednik:
+Najpierw wykonaj krok instalacji bibliotek, który instaluje między innymi `scikit-build`. Samo `pip install -e ".[train]"` nie gwarantuje zbudowania `espeakbridge`. Kreator wykonuje dlatego również odpowiednik:
 
 ```powershell
 python setup.py build_ext --inplace
 ```
 
 Krok wymaga narzędzi kompilacyjnych C/C++. W Windows może być potrzebny Visual Studio Build Tools z komponentem obsługującym rozwój aplikacji C++ dla komputerów stacjonarnych. Diagnostyka sprawdza nie tylko obecność pliku `.pyd`, ale także inicjalizację eSpeak NG i próbną polską fonemizację.
+
+Budowanie eSpeak NG z MSVC automatycznie uwzględnia brak obsługi `__has_include_next` w tym kompilatorze. Poprawka dotyczy jedynie nagłówków zgodności pobranego kodu eSpeak NG.
 
 Brak któregoś z tych modułów jest problemem środowiska budowania, a nie błędem zbioru danych ani modelu.
 
