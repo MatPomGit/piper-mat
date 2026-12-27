@@ -2,6 +2,8 @@
 
 ## 1.7.4
 
+- Pominięto ranking opcjonalnej metryki MOS również przy zapisie na końcu epoki treningu, gdy predyktor MOS jest niedostępny.
+
 - Naprawiono synchronizację atomowego zapisu punktów kontrolnych w Windows. Błędy wejścia i wyjścia trenera zachowują pełny ślad stosu.
 
 - Uwzględniono dodatkowy proces uruchamiający interpreter w środowisku wirtualnym Windows.

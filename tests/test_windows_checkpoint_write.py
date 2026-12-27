@@ -100,6 +100,101 @@ class WindowsCheckpointWriteTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), payload)
             self.assertFalse(list(target.parent.glob("*.tmp")))
 
+    def test_optional_mos_skips_only_missing_metric(self):
+        """Sprawdź wspólny punkt zapisu rankingu bez i z metryką MOS."""
+        try:
+            from piper.train import __main__ as training
+        except ModuleNotFoundError as exc:
+            self.skipTest(f"Brak zależności treningowych: {exc}")
+
+        callback = training.OptionalMetricCheckpoint(monitor="val_mos", mode="max")
+        trainer = object()
+        with patch.object(
+            training.AtomicModelCheckpoint, "_save_topk_checkpoint"
+        ) as base_save:
+            callback._save_topk_checkpoint(trainer, {"val_mel": 1.0})
+            base_save.assert_not_called()
+            available = {"val_mel": 1.0, "val_mos": 3.5}
+            callback._save_topk_checkpoint(trainer, available)
+            base_save.assert_called_once_with(trainer, available)
+
+    def test_cpu_training_saves_checkpoints_with_optional_mos(self):
+        """Wykonaj pełną epokę na CPU dla obu ścieżek zapisu Lightning."""
+        try:
+            import lightning
+            import torch
+            from torch.utils.data import DataLoader, TensorDataset
+            from piper.train import __main__ as training
+        except ModuleNotFoundError as exc:
+            self.skipTest(f"Brak zależności treningowych: {exc}")
+
+        class TinyModel(lightning.LightningModule):
+            """Minimalny model z obowiązkową i opcjonalną metryką."""
+
+            def __init__(self, with_mos):
+                super().__init__()
+                self.weight = torch.nn.Parameter(torch.ones(()))
+                self.with_mos = with_mos
+
+            def training_step(self, batch, batch_idx):
+                return self.weight.square()
+
+            def validation_step(self, batch, batch_idx):
+                self.log("val_mel", self.weight.detach())
+                if self.with_mos:
+                    self.log("val_mos", self.weight.detach())
+
+            def configure_optimizers(self):
+                return torch.optim.SGD(self.parameters(), lr=0.1)
+
+        for save_on_train_end in (True, False):
+            for with_mos in (False, True):
+                with self.subTest(
+                    save_on_train_end=save_on_train_end, with_mos=with_mos
+                ), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    mel = training.AtomicModelCheckpoint(
+                        dirpath=root,
+                        monitor="val_mel",
+                        mode="min",
+                        save_last=True,
+                        save_top_k=1,
+                        filename="best_mel",
+                        save_on_train_epoch_end=save_on_train_end,
+                    )
+                    mos = training.OptionalMetricCheckpoint(
+                        dirpath=root,
+                        monitor="val_mos",
+                        mode="max",
+                        save_last=False,
+                        save_top_k=1,
+                        filename="best_mos",
+                        save_on_train_epoch_end=save_on_train_end,
+                    )
+                    trainer = lightning.Trainer(
+                        accelerator="cpu",
+                        devices=1,
+                        callbacks=[mel, mos],
+                        default_root_dir=root,
+                        max_epochs=1,
+                        logger=False,
+                        enable_progress_bar=False,
+                        enable_model_summary=False,
+                        num_sanity_val_steps=0,
+                    )
+                    loader = DataLoader(
+                        TensorDataset(torch.ones(1, 1)), batch_size=1
+                    )
+                    trainer.fit(
+                        TinyModel(with_mos),
+                        train_dataloaders=loader,
+                        val_dataloaders=loader,
+                    )
+                    self.assertTrue((root / "last.ckpt").is_file())
+                    self.assertTrue((root / "best_mel.ckpt").is_file())
+                    self.assertEqual((root / "best_mos.ckpt").is_file(), with_mos)
+                    self.assertFalse(list(root.glob("*.tmp")))
+
 
 if __name__ == "__main__":
     unittest.main()

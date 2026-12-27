@@ -64,12 +64,14 @@ class AtomicModelCheckpoint(ModelCheckpoint):
 class OptionalMetricCheckpoint(AtomicModelCheckpoint):
     """Save top checkpoints only when the monitored metric is available."""
 
-    def on_validation_end(self, trainer, pl_module) -> None:
-        """Skip this validation epoch when its optional metric was not logged."""
-        if self.monitor not in trainer.callback_metrics:
+    def _save_topk_checkpoint(self, trainer, monitor_candidates) -> None:
+        """Pomiń ranking, gdy opcjonalna metryka nie została obliczona."""
+        # Lightning zapisuje ranking także w on_train_epoch_end, nie tylko
+        # w on_validation_end. Sprawdź metrykę we wspólnym punkcie zapisu.
+        if self.monitor is not None and self.monitor not in monitor_candidates:
             return
 
-        super().on_validation_end(trainer, pl_module)
+        super()._save_topk_checkpoint(trainer, monitor_candidates)
 
 
 _DEFAULT_CALLBACKS = [
