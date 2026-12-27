@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
@@ -15,10 +14,10 @@ from typing import Any
 
 if __package__:
     from .checkpoint_compat import torch_load_checkpoint
-    from .split_integrity import validate_split_membership
+    from .split_integrity import metadata_hash_matches, validate_split_membership
 else:
     from checkpoint_compat import torch_load_checkpoint
-    from split_integrity import validate_split_membership
+    from split_integrity import metadata_hash_matches, validate_split_membership
 
 DEFAULT_CONFIG = Path("configs/pl_PL-mateusz-medium.json")
 REQUIRED_CONFIG_KEYS = (
@@ -33,7 +32,6 @@ REQUIRED_CONFIG_KEYS = (
 REQUIRED_MODULES = ("torch", "lightning", "tensorboard", "librosa", "piper")
 LFS_HEADER_BYTES = 200
 LFS_PATH_EXAMPLE_LIMIT = 5
-HASH_CHUNK_SIZE = 1024 * 1024
 
 
 def is_lfs_pointer(path: Path) -> bool:
@@ -58,15 +56,6 @@ def load_config(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise RuntimeError("konfiguracja musi zawierać obiekt JSON")
     return data
-
-
-def sha256_file(path: Path) -> str:
-    """Oblicz sumę kontrolną SHA-256 pliku."""
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(HASH_CHUNK_SIZE), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def validate_splits_file(
@@ -97,12 +86,12 @@ def validate_splits_file(
         )
     elif metadata_path is not None and metadata_path.is_file():
         try:
-            actual_hash = sha256_file(metadata_path)
+            matches = metadata_hash_matches(metadata_path, expected_hash)
         except OSError as exc:
             errors.append(f"nie można obliczyć SHA-256 {metadata_path}: {exc}")
             metadata_for_membership = None
         else:
-            if expected_hash != actual_hash:
+            if not matches:
                 errors.append(
                     f"plik podziału danych {splits_path} nie odpowiada aktualnym "
                     f"metadanym {metadata_path}"
