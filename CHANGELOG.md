@@ -2,6 +2,8 @@
 
 ## 1.7.4
 
+- Uwzględniono dodatkowy proces uruchamiający interpreter w środowisku wirtualnym Windows.
+
 - Naprawiono przekazywanie blokady sesji do procesu trenera w Windows bez odczytu zablokowanego bajtu. Zachowano ochronę przed równoległym treningiem.
 
 ## 1.7.3
