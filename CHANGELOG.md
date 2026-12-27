@@ -1,5 +1,9 @@
 # Historia zmian
 
+## 1.7.4
+
+- Naprawiono przekazywanie blokady sesji do procesu trenera w Windows bez odczytu zablokowanego bajtu. Zachowano ochronę przed równoległym treningiem.
+
 ## 1.7.3
 
 - Zmniejszono rozmiar okna i odstępy kreatora Windows. Opisy kroków i komunikaty dopasowują się do szerokości panelu.

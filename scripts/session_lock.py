@@ -48,10 +48,9 @@ def _file_lock(state_dir: Path, name: str) -> Iterator[None]:
         if os.name == "nt":
             import msvcrt
 
-            handle.seek(0)
-            if not handle.read(1):
-                handle.write(b"\0")
-                handle.flush()
+            # Windows blokuje także odczyt zajętego zakresu przez inny proces.
+            # msvcrt.locking pozwala blokować bajt poza końcem pustego pliku,
+            # więc nie trzeba go odczytywać ani inicjalizować.
             handle.seek(0)
             try:
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
