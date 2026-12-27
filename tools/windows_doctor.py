@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -727,6 +728,13 @@ def _backup_broken_venv(log: list[str]) -> None:
     if not _venv_is_broken():
         return
 
+    if Path(sys.executable).resolve().is_relative_to(VENV.resolve()):
+        log.append(
+            "BŁĄD: nie można przenieść uruchomionego .venv. "
+            "Uruchom narzędzie naprawcze z systemowego Pythona."
+        )
+        return
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup = ROOT / f".venv_broken_{timestamp}"
     suffix = 1
@@ -734,13 +742,17 @@ def _backup_broken_venv(log: list[str]) -> None:
         backup = ROOT / f".venv_broken_{timestamp}_{suffix}"
         suffix += 1
 
-    VENV.rename(backup)
+    try:
+        VENV.rename(backup)
+    except OSError as exc:
+        log.append(f"BŁĄD: nie można zachować uszkodzonego .venv: {exc}")
+        return
     log.append(f"OK: uszkodzone .venv przeniesiono do {backup.name}")
 
 
 def _ensure_venv(log: list[str]) -> None:
     """Create the project virtual environment when it does not exist."""
-    if VENV_PYTHON.is_file():
+    if VENV.exists():
         return
 
     return_code, output = run(
@@ -750,30 +762,54 @@ def _ensure_venv(log: list[str]) -> None:
     _log_result(log, "utworzenie .venv", return_code, output)
 
 
+def _run_pip(args: list[str], log: list[str], timeout: int) -> tuple[int, str]:
+    """Retry a fatal interpreter error once without existing bytecode caches."""
+    command = [str(VENV_PYTHON), "-m", "pip", *args]
+    code, output = run(command, timeout=timeout)
+    if code == 0 or "Fatal Python error:" not in output:
+        return code, output
+
+    _log_result(log, "pip: pierwsza próba", code, output)
+    log.append(
+        "INFO: ponowienie pip bez istniejących plików pamięci podręcznej Python."
+    )
+    try:
+        with tempfile.TemporaryDirectory(prefix="piper-pyc-") as cache:
+            command = [
+                str(VENV_PYTHON),
+                "-B",
+                "-X",
+                f"pycache_prefix={cache}",
+                "-m",
+                "pip",
+                *args,
+            ]
+            return run(command, timeout=timeout)
+    except OSError as exc:
+        return COMMAND_FAILURE, str(exc)
+
+
 def _install_dependencies(log: list[str]) -> bool:
-    """Install training dependencies and return whether installation succeeded."""
+    """Install training dependencies without upgrading a working pip."""
     if not VENV_PYTHON.is_file():
         return False
 
-    commands = (
-        [
-            str(VENV_PYTHON),
-            "-m",
-            "pip",
-            "install",
-            "--upgrade",
-            "pip",
-            "setuptools",
-            "wheel",
-        ],
-        [str(VENV_PYTHON), "-m", "pip", "install", "-e", ".[train]"],
+    bootstrap_code, _ = run(
+        [str(VENV_PYTHON), "-c", "import pip, setuptools, wheel"], timeout=30
     )
-    for command in commands:
-        return_code, output = run(command, timeout=3600)
-        _log_result(log, " ".join(command[2:]), return_code, output)
-        if return_code != 0:
+    if bootstrap_code != 0:
+        args = ["install", "setuptools", "wheel"]
+        code, output = _run_pip(args, log, timeout=3600)
+        _log_result(log, "pip " + " ".join(args), code, output)
+        if code != 0:
             return False
-    return True
+    else:
+        log.append("OK: pip, setuptools i wheel są dostępne; bez aktualizacji.")
+
+    args = ["install", "-e", ".[train]"]
+    code, output = _run_pip(args, log, timeout=3600)
+    _log_result(log, "pip " + " ".join(args), code, output)
+    return code == 0
 
 
 def _select_cuda_version(output: str, installed: str) -> str | None:
@@ -826,17 +862,9 @@ def _repair_cuda_pytorch(log: list[str]) -> None:
         return
 
     installed = lines[0]
-    index_code, index_output = run(
-        [
-            str(VENV_PYTHON),
-            "-m",
-            "pip",
-            "index",
-            "versions",
-            "torch",
-            "--index-url",
-            CUDA_INDEX,
-        ],
+    index_code, index_output = _run_pip(
+        ["index", "versions", "torch", "--index-url", CUDA_INDEX],
+        log,
         timeout=120,
     )
     if index_code != 0:
@@ -855,16 +883,11 @@ def _repair_cuda_pytorch(log: list[str]) -> None:
             f"{installed} na {torch_version}."
         )
 
-    command = [
-        str(VENV_PYTHON),
-        "-m",
-        "pip",
-        "install",
-        f"torch=={torch_version}",
-        "--index-url",
-        CUDA_INDEX,
-    ]
-    return_code, install_output = run(command, timeout=3600)
+    return_code, install_output = _run_pip(
+        ["install", f"torch=={torch_version}", "--index-url", CUDA_INDEX],
+        log,
+        timeout=3600,
+    )
     _log_result(log, f"PyTorch {torch_version}", return_code, install_output)
     if return_code != 0:
         return
@@ -972,10 +995,44 @@ def repair() -> list[str]:
     _repair_cpp_build_tools(log)
     _backup_broken_venv(log)
     _ensure_venv(log)
-    if _install_dependencies(log):
-        _repair_cuda_pytorch(log)
+    if not VENV_PYTHON.is_file():
+        return log
+
+    if not _install_dependencies(log):
+        log.append(
+            "INFO: instalacja zależności nie powiodła się. "
+            "Kontynuuję niezależne naprawy i sprawdzę ich wyniki."
+        )
+
+    espeak_code, _ = run(
+        [
+            str(VENV_PYTHON),
+            "-c",
+            (
+                "from piper.phonemize_espeak import EspeakPhonemizer; "
+                "p = EspeakPhonemizer(); assert p.phonemize('pl', 'Test.')"
+            ),
+        ],
+        timeout=60,
+    )
+    if espeak_code == 0:
+        log.append("OK: espeakbridge już działa; bez ponownej kompilacji.")
+    else:
         _build_espeakbridge(log)
+
+    align_code, _ = run(
+        [
+            str(VENV_PYTHON),
+            "-c",
+            "from piper.train.vits.monotonic_align import core",
+        ],
+        timeout=30,
+    )
+    if align_code == 0:
+        log.append("OK: monotonic_align już działa; bez ponownej kompilacji.")
+    else:
         _build_monotonic_align(log)
+    _repair_cuda_pytorch(log)
 
     return log
 

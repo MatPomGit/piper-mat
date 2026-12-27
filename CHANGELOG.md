@@ -5,6 +5,7 @@
 - Naprawiono kompilowanie nagłówków zgodności eSpeak NG z MSVC.
 - Naprawiono dobór dostępnej wersji PyTorch z CUDA 12.6 w Windows.
 - Dodano kontrolę obecności scikit-build przed budowaniem espeakbridge.
+- Naprawa Windows zachowuje działający pip, jednokrotnie ponawia krytyczny błąd interpretera bez istniejących plików pamięci podręcznej i nie zatrzymuje niezależnych napraw po błędzie instalacji.
 
 ## 1.7.0
 

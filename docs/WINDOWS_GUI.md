@@ -26,8 +26,12 @@ Narzędzie może między innymi:
 - ponowić `git lfs pull`,
 - wykryć uszkodzone `.venv`,
 - zachować stare środowisko przed utworzeniem nowego,
-- zaktualizować `pip`, `setuptools` i `wheel`,
+- uzupełnić brakujące `setuptools` lub `wheel` bez wymuszania aktualizacji sprawnego `pip`,
 - ponownie zainstalować wymagane zależności.
+
+Gdy proces `pip` zakończy się krytycznym błędem interpretera Pythona, narzędzie ponawia go raz bez istniejących plików pamięci podręcznej (cache) kodu Pythona. Błąd instalacji bibliotek nie zatrzymuje niezależnych prób naprawy CUDA i modułów natywnych. Sprawnych modułów natywnych narzędzie nie kompiluje ponownie.
+
+Jeżeli narzędzie zgłasza uszkodzenie uruchomionego środowiska `.venv`, uruchom je ponownie z systemowego Pythona. Istniejące środowisko jest zachowywane przed jego odtworzeniem.
 
 Kreator zachowuje uszkodzone środowiska pod nazwami `.venv_broken_...` z unikalnymi sufiksami. Podczas wymiany skompilowanego modułu `monotonic_align` nie usuwa działającej poprzedniej biblioteki przed udanym przeniesieniem nowej. Niepowodzenie inicjalizacji Git LFS zatrzymuje krok pobierania dużych plików.
 
