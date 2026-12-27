@@ -309,6 +309,63 @@ def try_recover_completed_session(
     return True
 
 
+def find_partial_session_checkpoint(
+    run_dir: Path,
+    metadata_path: Path,
+    *,
+    session: int,
+    previous_checkpoint: Path,
+    previous_epoch: int,
+    target_max_epochs: int,
+) -> tuple[Path, int, str] | None:
+    """Wybierz najpóźniejszy pełny checkpoint aktualnej przerwanej sesji."""
+    if not metadata_path.is_file():
+        return None
+
+    journal = load_json(metadata_path)
+    if (
+        journal.get("session") != session
+        or journal.get("resume_checkpoint") != str(previous_checkpoint)
+        or journal.get("target_max_epochs") != target_max_epochs
+    ):
+        return None
+
+    started_at = journal.get("session_started_at", journal.get("started_at"))
+    if not isinstance(started_at, str):
+        return None
+    try:
+        started = datetime.fromisoformat(started_at)
+        if started.tzinfo is None:
+            return None
+        started_timestamp = started.timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+    # Nie używaj plików spoza tej sesji ani nieukończonych plików .tmp.
+    root = run_dir.resolve()
+    best = None
+    for path in run_dir.rglob("last.ckpt"):
+        if not path.is_file() or not path.resolve().is_relative_to(root):
+            continue
+        if path.stat().st_mtime < started_timestamp:
+            continue
+        try:
+            epoch = validate_resume_checkpoint(path, previous_epoch + 1)
+        except (RuntimeError, OSError) as exc:
+            print(f"Ostrzeżenie: pominięto checkpoint {path}: {exc}", file=sys.stderr)
+            continue
+        # Pozostaw końcowe zatwierdzenie istniejącemu mechanizmowi sesji.
+        if epoch >= minimum_expected_epoch(target_max_epochs):
+            continue
+        candidate = (epoch, path.stat().st_mtime_ns, path)
+        if best is None or candidate[:2] > best[:2]:
+            best = candidate
+
+    if best is None:
+        return None
+    return best[2], best[0], started_at
+
+
 def initialize_state(config: dict[str, Any]) -> dict[str, Any]:
     """Utwórz początkowy stan planu na podstawie bazowego checkpointu."""
     base = Path(config["training"]["base_checkpoint"])
@@ -620,9 +677,33 @@ def _run_next_with_config(
     if not dry_run:
         verify_committed_checkpoint(config, state)
 
+    previous_epoch = (
+        state["completed_sessions"][-1]["completed_epoch"]
+        if completed else state["initial_epoch"]
+    )
+    partial = find_partial_session_checkpoint(
+        run_dir,
+        metadata_path,
+        session=number,
+        previous_checkpoint=resume_checkpoint,
+        previous_epoch=int(previous_epoch),
+        target_max_epochs=target_max_epochs,
+    )
+    attempt_checkpoint = resume_checkpoint
+    metadata["session_started_at"] = metadata["started_at"]
+    if partial is not None:
+        attempt_checkpoint, attempt_epoch, session_started_at = partial
+        metadata["session_started_at"] = session_started_at
+        metadata["attempt_resume_epoch"] = attempt_epoch
+        print(
+            f"Wznowienie przerwanej sesji {number}: epoka {attempt_epoch}, "
+            f"checkpoint {attempt_checkpoint}"
+        )
+    metadata["attempt_resume_checkpoint"] = str(attempt_checkpoint)
+
     command = build_command(
         config_path,
-        checkpoint=resume_checkpoint,
+        checkpoint=attempt_checkpoint,
         max_epochs=target_max_epochs,
         default_root_dir=run_dir,
         create_output_dir=not dry_run,
