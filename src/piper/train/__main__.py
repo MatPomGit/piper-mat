@@ -44,7 +44,9 @@ class AtomicModelCheckpoint(ModelCheckpoint):
         try:
             trainer.save_checkpoint(temporary_name, self.save_weights_only)
             if trainer.is_global_zero:
-                with open(temporary_name, "rb") as stream:
+                # Windows wymaga uchwytu z prawem zapisu do synchronizacji.
+                # Tryb r+b nie zmienia ani nie skraca zapisanego checkpointu.
+                with open(temporary_name, "r+b") as stream:
                     os.fsync(stream.fileno())
                 os.replace(temporary_name, filepath)
             trainer.strategy.barrier("atomic_checkpoint_commit")
@@ -62,12 +64,14 @@ class AtomicModelCheckpoint(ModelCheckpoint):
 class OptionalMetricCheckpoint(AtomicModelCheckpoint):
     """Save top checkpoints only when the monitored metric is available."""
 
-    def on_validation_end(self, trainer, pl_module) -> None:
-        """Skip this validation epoch when its optional metric was not logged."""
-        if self.monitor not in trainer.callback_metrics:
+    def _save_topk_checkpoint(self, trainer, monitor_candidates) -> None:
+        """Pomiń ranking, gdy opcjonalna metryka nie została obliczona."""
+        # Lightning zapisuje ranking także w on_train_epoch_end, nie tylko
+        # w on_validation_end. Sprawdź metrykę we wspólnym punkcie zapisu.
+        if self.monitor is not None and self.monitor not in monitor_candidates:
             return
 
-        super().on_validation_end(trainer, pl_module)
+        super()._save_topk_checkpoint(trainer, monitor_candidates)
 
 
 _DEFAULT_CALLBACKS = [

@@ -201,9 +201,9 @@ Piper zapisuje `last.ckpt` i najlepsze modele przez projektowe wywołania zwrotn
 
 ## Przerwanie awaryjne
 
-Jeżeli trenowanie zostanie przerwane błędem albo ręcznie przed dojściem do zaplanowanego końca sesji, `state.json` nie jest przesuwany do kolejnej sesji. Następne uruchomienie rozpocznie tę samą sesję od ostatniego oficjalnie zakończonego punktu kontrolnego poprzedniej sesji.
+Jeżeli trenowanie zostanie przerwane błędem albo ręcznie przed dojściem do zaplanowanego końca sesji, `state.json` nie jest przesuwany do kolejnej sesji. Następne uruchomienie wybierze poprawny `last.ckpt` o najwyższym numerze epoki z przerwanej sesji. Menedżer sprawdza zgodność dziennika, czas zapisu i pełny stan modelu oraz optymalizatora. Jeżeli nie ma poprawnego punktu pośredniego, użyje ostatniego zatwierdzonego punktu kontrolnego poprzedniej sesji. Docelowy limit epok nie zmienia się. Nie trzeba usuwać plików blokad ani punktów kontrolnych.
 
-Gdy trenowanie zakończyło się, a awaria nastąpiła podczas archiwizacji lub raportowania, menedżer sprawdza zapisane metadane sesji, sumę kontrolną SHA-256, numer epoki, parametry modelu, stan optymalizatora i pętli Lightning. Jeśli archiwalny punkt jest kompletny, sesja zostaje zatwierdzona w `state.json` bez ponawiania kosztownego trenowania. Jeżeli suma kontrolna lub struktura nie są zgodne, program zatrzymuje odzyskiwanie i nie nadpisuje archiwum. Brak kompletnych metadanych oznacza powtórzenie niezakończonej sesji od ostatniego zatwierdzonego checkpointu.
+Gdy trenowanie zakończyło się, a awaria nastąpiła podczas archiwizacji lub raportowania, menedżer sprawdza zapisane metadane sesji, sumę kontrolną SHA-256, numer epoki, parametry modelu, stan optymalizatora i pętli Lightning. Jeśli archiwalny punkt jest kompletny, sesja zostaje zatwierdzona w `state.json` bez ponawiania kosztownego trenowania. Jeżeli suma kontrolna lub struktura nie są zgodne, program zatrzymuje odzyskiwanie i nie nadpisuje archiwum. Brak metadanych pozwalających potwierdzić pochodzenie punktu pośredniego oznacza wznowienie od ostatniego zatwierdzonego checkpointu.
 
 Zapis `state.json` jest wykonywany przed sprzątaniem tymczasowych punktów kontrolnych. Nieudane usuwanie plików roboczych daje ostrzeżenie, a nie unieważnia już zatwierdzonej sesji.
 

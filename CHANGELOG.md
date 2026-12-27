@@ -1,5 +1,17 @@
 # Historia zmian
 
+## 1.7.4
+
+- Wznowienie przerwanej sesji wybiera ostatni zweryfikowany punkt kontrolny tej sesji, bez ponawiania ukończonych epok.
+
+- Pominięto ranking opcjonalnej metryki MOS również przy zapisie na końcu epoki treningu, gdy predyktor MOS jest niedostępny.
+
+- Naprawiono synchronizację atomowego zapisu punktów kontrolnych w Windows. Błędy wejścia i wyjścia trenera zachowują pełny ślad stosu.
+
+- Uwzględniono dodatkowy proces uruchamiający interpreter w środowisku wirtualnym Windows.
+
+- Naprawiono przekazywanie blokady sesji do procesu trenera w Windows bez odczytu zablokowanego bajtu. Zachowano ochronę przed równoległym treningiem.
+
 ## 1.7.3
 
 - Zmniejszono rozmiar okna i odstępy kreatora Windows. Opisy kroków i komunikaty dopasowują się do szerokości panelu.
