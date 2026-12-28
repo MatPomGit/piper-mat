@@ -136,13 +136,15 @@ def test_atomic_checkpoint_can_resume_full_training_on_cpu(
         accelerator="cpu",
         max_epochs=2,
         default_root_dir=tmp_path,
-        callbacks=[AtomicModelCheckpoint(
-            dirpath=tmp_path,
-            monitor="val_mel",
-            mode="min",
-            save_top_k=1,
-            save_last=True,
-        )],
+        callbacks=[
+            AtomicModelCheckpoint(
+                dirpath=tmp_path,
+                monitor="val_mel",
+                mode="min",
+                save_top_k=1,
+                save_last=True,
+            )
+        ],
         enable_model_summary=False,
         enable_progress_bar=False,
         logger=False,
@@ -179,6 +181,7 @@ def test_atomic_checkpoint_can_resume_full_training_on_cpu(
         ckpt_path=saved,
     )
     assert resumed.current_epoch == 3
+
 
 def test_killing_process_mid_write_preserves_previous_last(
     tmp_path: Path,

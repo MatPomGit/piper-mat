@@ -67,7 +67,6 @@ def verify_file(path: Path, entry: dict[str, object]) -> tuple[bool, str, int]:
     return valid, actual_sha, actual_size
 
 
-
 def create_temporary_download(output: Path) -> Path:
     """Utwórz unikalny plik tymczasowy w katalogu docelowym."""
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -76,6 +75,7 @@ def create_temporary_download(output: Path) -> Path:
     )
     os.close(descriptor)
     return Path(name)
+
 
 def main() -> int:
     """Pobierz i zweryfikuj wskazany punkt kontrolny."""

@@ -146,13 +146,16 @@ def test_incomplete_journal_is_not_promoted(tmp_path: Path) -> None:
 def test_unrelated_journal_is_not_promoted(tmp_path: Path) -> None:
     """Nie odzyskuj sesji zapisanej dla innego punktu wznowienia."""
     checkpoint, metadata = recovery_metadata(tmp_path)
-    assert recoverable_session_archive(
-        metadata,
-        checkpoint,
-        session=2,
-        previous_checkpoint=Path("other.ckpt"),
-        target_max_epochs=12,
-    ) is None
+    assert (
+        recoverable_session_archive(
+            metadata,
+            checkpoint,
+            session=2,
+            previous_checkpoint=Path("other.ckpt"),
+            target_max_epochs=12,
+        )
+        is None
+    )
 
 
 def test_epoch_mismatch_stops_recovery(tmp_path: Path) -> None:
@@ -239,9 +242,7 @@ def test_crash_before_state_commit_recovers_without_retraining(
     def fail_if_retrained(*args: object, **kwargs: object) -> int:
         pytest.fail("Nie należy ponownie trenować zakończonej sesji")
 
-    monkeypatch.setattr(
-        train_sessions, "run_training_command", fail_if_retrained
-    )
+    monkeypatch.setattr(train_sessions, "run_training_command", fail_if_retrained)
     assert train_sessions.run_next(config_path, False) == 0
     recovered_state = train_sessions.load_state(config)
     assert recovered_state is not None
@@ -277,6 +278,7 @@ def test_cleanup_failure_does_not_undo_completed_session(
     assert len(state["completed_sessions"]) == 1
     assert Path(state["latest_checkpoint"]).is_file()
 
+
 def test_tampered_archived_checkpoint_blocks_gpu_restart(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -298,9 +300,7 @@ def test_tampered_archived_checkpoint_blocks_gpu_restart(
         "archive_last_sha256": sha256_file(archived_last),
     }
     run_dir.mkdir(parents=True)
-    (run_dir / "session.json").write_text(
-        json.dumps(metadata), encoding="utf-8"
-    )
+    (run_dir / "session.json").write_text(json.dumps(metadata), encoding="utf-8")
     archived_last.write_bytes(b"BROKEN")
 
     def reject_call(*args: object, **kwargs: object) -> int:
@@ -314,6 +314,7 @@ def test_tampered_archived_checkpoint_blocks_gpu_restart(
     state = train_sessions.load_state(config)
     assert state is not None
     assert state["completed_sessions"] == []
+
 
 def test_invalid_pickle_reports_controlled_errors(tmp_path: Path) -> None:
     """Uszkodzony format nie może powodować nieobsłużonego wyjątku."""

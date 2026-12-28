@@ -181,9 +181,7 @@ def test_direct_training_reports_subprocess_error_and_unlocks(
     config_path, state_dir, _ = config_with_sessions(tmp_path)
     set_cli_args(monkeypatch, config_path)
 
-    def fail_run(
-        command: list[str], *, check: bool, env: dict[str, str]
-    ) -> None:
+    def fail_run(command: list[str], *, check: bool, env: dict[str, str]) -> None:
         assert Path(env["PIPER_MAT_LOCK_PARENT_DIR"]) == state_dir.resolve()
         raise OSError("testowy błąd uruchomienia")
 

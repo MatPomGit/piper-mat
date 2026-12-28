@@ -160,9 +160,7 @@ def main() -> int:
             print("Polecenie treningowe:")
             print(subprocess.list2cmdline(command))
             environment = locked_subprocess_environment(state_dir)
-            return subprocess.run(
-                command, check=False, env=environment
-            ).returncode
+            return subprocess.run(command, check=False, env=environment).returncode
     except (OSError, json.JSONDecodeError, KeyError, TypeError, RuntimeError) as exc:
         print(
             f"BŁĄD: nie można przygotować lub uruchomić treningu: {exc}",

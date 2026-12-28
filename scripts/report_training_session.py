@@ -145,12 +145,12 @@ def render_svg(tag: str, points: list[tuple[int, float]], output: Path) -> bool:
         f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
 <rect width="100%" height="100%" fill="white"/>
 <text x="{left}" y="20" font-family="sans-serif" font-size="16">{html.escape(tag)}</text>
-<line x1="{left}" y1="{height-bottom}" x2="{width-right}" y2="{height-bottom}" stroke="black"/>
-<line x1="{left}" y1="{top}" x2="{left}" y2="{height-bottom}" stroke="black"/>
-<text x="{left}" y="{height-15}" font-family="sans-serif" font-size="12">krok {x_min}</text>
-<text x="{width-right-90}" y="{height-15}" font-family="sans-serif" font-size="12">krok {x_max}</text>
-<text x="5" y="{top+10}" font-family="sans-serif" font-size="12">{y_max:.5g}</text>
-<text x="5" y="{height-bottom}" font-family="sans-serif" font-size="12">{y_min:.5g}</text>
+<line x1="{left}" y1="{height - bottom}" x2="{width - right}" y2="{height - bottom}" stroke="black"/>
+<line x1="{left}" y1="{top}" x2="{left}" y2="{height - bottom}" stroke="black"/>
+<text x="{left}" y="{height - 15}" font-family="sans-serif" font-size="12">krok {x_min}</text>
+<text x="{width - right - 90}" y="{height - 15}" font-family="sans-serif" font-size="12">krok {x_max}</text>
+<text x="5" y="{top + 10}" font-family="sans-serif" font-size="12">{y_max:.5g}</text>
+<text x="5" y="{height - bottom}" font-family="sans-serif" font-size="12">{y_min:.5g}</text>
 <polyline points="{polyline}" fill="none" stroke="black" stroke-width="2"/>
 </svg>\n""",
         encoding="utf-8",

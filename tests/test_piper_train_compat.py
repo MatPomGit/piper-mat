@@ -23,9 +23,7 @@ def create_config(tmp_path: Path) -> tuple[Path, Path]:
     state_dir = tmp_path / "state"
     path = tmp_path / "config.json"
     path.write_text(
-        json.dumps(
-            {"training": {"sessions": {"state_dir": str(state_dir)}}}
-        ),
+        json.dumps({"training": {"sessions": {"state_dir": str(state_dir)}}}),
         encoding="utf-8",
     )
     return path, state_dir
@@ -62,8 +60,9 @@ def test_direct_compat_holds_lock_until_training_exits(
     """Nie zwalniaj blokady podczas pracy Lightning."""
     config_path, state_dir = create_config(tmp_path)
     monkeypatch.setattr(
-        sys, "argv", ["piper_train_compat.py", "fit", "--piper-mat-config="
-                      + str(config_path)],
+        sys,
+        "argv",
+        ["piper_train_compat.py", "fit", "--piper-mat-config=" + str(config_path)],
     )
 
     def fake_training() -> int:
@@ -72,9 +71,7 @@ def test_direct_compat_holds_lock_until_training_exits(
                 pass
         return 0
 
-    monkeypatch.setattr(
-        piper_train_compat, "_run_compatible_training", fake_training
-    )
+    monkeypatch.setattr(piper_train_compat, "_run_compatible_training", fake_training)
     assert piper_train_compat.main() == 0
     with training_session_lock(state_dir):
         pass
@@ -116,9 +113,7 @@ def test_invalid_parent_marker_does_not_bypass_lock(
         "argv",
         ["piper_train_compat.py", "fit", "--piper-mat-config", str(config_path)],
     )
-    monkeypatch.setattr(
-        piper_train_compat, "_run_compatible_training", lambda: 0
-    )
+    monkeypatch.setattr(piper_train_compat, "_run_compatible_training", lambda: 0)
     with training_session_lock(state_dir):
         assert piper_train_compat.main() == 2
 
@@ -140,9 +135,7 @@ def test_custom_project_flag_is_removed_before_lightning(
         assert str(config_path) not in sys.argv
         return 0
 
-    monkeypatch.setattr(
-        piper_train_compat, "_run_compatible_training", fake_training
-    )
+    monkeypatch.setattr(piper_train_compat, "_run_compatible_training", fake_training)
     assert piper_train_compat.main() == 0
     assert (state_dir / ".train_sessions.lock").exists()
 

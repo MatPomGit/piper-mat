@@ -156,6 +156,7 @@ def test_dry_run_with_actual_command_builder_does_not_create_output(
     assert not (tmp_path / "state").exists()
     assert not (tmp_path / "runs").exists()
 
+
 def test_archive_copy_failure_preserves_previous_checkpoint(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -340,9 +341,7 @@ def test_run_next_acquires_lock_before_running(
                 pytest.fail("Wewnętrzna sesja otrzymała blokadę")
         return 17
 
-    monkeypatch.setattr(
-        train_sessions, "_run_next_with_config", simulate_session
-    )
+    monkeypatch.setattr(train_sessions, "_run_next_with_config", simulate_session)
 
     assert train_sessions.run_next(tmp_path / "config.json", False) == 17
     assert (state_dir / ".train_sessions.lock").is_file()

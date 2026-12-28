@@ -27,10 +27,14 @@ def make_training_plan(tmp_path: Path, done: int = 0) -> Path:
     config_path.parent.mkdir(parents=True)
     config_path.write_text(
         json.dumps(
-            {"training": {"sessions": {
-                "state_dir": "output/training_state",
-                "epochs_per_session": [2, 2],
-            }}}
+            {
+                "training": {
+                    "sessions": {
+                        "state_dir": "output/training_state",
+                        "epochs_per_session": [2, 2],
+                    }
+                }
+            }
         ),
         encoding="utf-8",
     )
@@ -137,9 +141,7 @@ def test_start_accepts_one_completed_new_session(tmp_path: Path) -> None:
 
     wizard._run_command = fake_training
 
-    assert wizard._action_start_training() == (
-        True, "Sesja zakończona i zapisana."
-    )
+    assert wizard._action_start_training() == (True, "Sesja zakończona i zapisana.")
 
 
 def test_start_rejects_corrupted_state(tmp_path: Path) -> None:
@@ -155,6 +157,7 @@ def test_start_rejects_corrupted_state(tmp_path: Path) -> None:
     success, message = wizard._action_start_training()
     assert not success
     assert "Nie można odczytać stanu treningu" in message
+
 
 def test_preflight_accepts_completed_project_check(tmp_path: Path) -> None:
     """Pełna diagnostyka może dopuścić trenowanie po obu kontrolach."""

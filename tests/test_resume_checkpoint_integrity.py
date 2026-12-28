@@ -155,9 +155,7 @@ def test_damaged_optional_model_is_skipped_without_losing_last(
     best_mos = run_dir / "epoch=11-val_mos=0.7000.ckpt"
     save_checkpoint(best_mos, epoch=11)
 
-    archived = train_sessions.archive_session_checkpoints(
-        run_dir, archive, {}, last
-    )
+    archived = train_sessions.archive_session_checkpoints(run_dir, archive, {}, last)
 
     assert Path(archived["last"]).is_file()
     assert "best_val_mel" not in archived
