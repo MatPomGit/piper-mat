@@ -125,6 +125,70 @@ class PartialResumeTests(unittest.TestCase):
         self.assertEqual(journal["attempt_resume_checkpoint"], str(best))
         self.assertEqual(journal["session_started_at"], self.started)
 
+    def test_native_retry_requires_new_verified_epoch(self):
+        self.checkpoint("version_2", 2202)
+        self.metadata["attempt_resume_epoch"] = 2202
+        self.write_journal()
+        state = {
+            "initial_epoch": 2164,
+            "latest_checkpoint": str(self.base),
+            "completed_sessions": [],
+        }
+        config = {
+            "training": {
+                "sessions": {
+                    "epochs_per_session": [250],
+                    "runs_dir": str(self.root / "runs"),
+                    "reports_dir": str(self.root / "reports"),
+                    "state_dir": str(self.root / "state"),
+                }
+            }
+        }
+        with patch.object(train_sessions, "load_state", return_value=state):
+            self.assertFalse(train_sessions.native_retry_has_progress(config))
+            self.checkpoint("version_3", 2241)
+            self.assertTrue(train_sessions.native_retry_has_progress(config))
+
+    def test_native_retry_budget_and_other_errors(self):
+        config = {"training": {"sessions": {"state_dir": str(self.root / "state")}}}
+        crash = 3221225477
+        scenarios = [
+            ([crash, 0], True, 3, 0, 2),
+            ([-1073741819, 0], True, 3, 0, 2),
+            ([crash] * 4, True, 3, crash, 4),
+            ([crash], False, 3, crash, 1),
+            ([crash], True, 0, crash, 1),
+            ([2], True, 3, 2, 1),
+        ]
+        for results, progress, budget, expected, calls in scenarios:
+            with self.subTest(results=results, progress=progress, budget=budget):
+                with patch.object(train_sessions, "load_config", return_value=config), \
+                     patch.object(
+                         train_sessions, "_run_next_with_config", side_effect=results
+                     ) as run, \
+                     patch.object(
+                         train_sessions, "native_retry_has_progress", return_value=progress
+                     ) as check:
+                    self.assertEqual(
+                        train_sessions.run_next(
+                            self.root / "config.json", False, budget
+                        ),
+                        expected,
+                    )
+                self.assertEqual(run.call_count, calls)
+                if results[0] == 2 or budget == 0:
+                    check.assert_not_called()
+
+    def test_previous_logs_are_not_overwritten(self):
+        log = self.run / "training.log"
+        for index in range(1, 4):
+            log.write_text(f"attempt {index}", encoding="utf-8")
+            train_sessions.preserve_previous_training_log(log)
+            self.assertFalse(log.exists())
+        for index in range(1, 4):
+            archived = self.run / f"training.attempt_{index:03d}.log"
+            self.assertEqual(archived.read_text(encoding="utf-8"), f"attempt {index}")
+
 
 if __name__ == "__main__":
     unittest.main()

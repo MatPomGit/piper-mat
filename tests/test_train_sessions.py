@@ -310,7 +310,7 @@ def test_main_reports_io_failure_instead_of_traceback(
         train_sessions,
         "parse_args",
         lambda: argparse.Namespace(
-            config=tmp_path / "config.json", status=False, dry_run=False
+            config=tmp_path / "config.json", status=False, dry_run=False, native_retries=3
         ),
     )
     monkeypatch.setattr(train_sessions, "load_config", lambda path: {})
